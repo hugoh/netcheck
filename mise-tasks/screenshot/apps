@@ -40,8 +40,7 @@ capture_app() {
 	local app_name="$1"
 	local out_name="$2"
 
-	if ! osascript -e "tell application \"System Events\" to (name of processes) contains \"$app_name\"" |
-		grep -q true; then
+	if [[ "$(osascript -e "tell application \"System Events\" to (name of processes) contains \"$app_name\"")" != true ]]; then
 		echo "warning: \"$app_name\" isn't running — launch it and re-run this task. Skipping." >&2
 		return 0
 	fi
