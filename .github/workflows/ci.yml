@@ -39,7 +39,7 @@ jobs:
       - uses: hugoh/gh-workflows/setup@a685ca182ddd031c5e2855e0d4d0a806725a365f # v1.50.2
         with:
           fetch-depth: "0"
-      - uses: hugoh/gh-workflows/hk-check@a685ca182ddd031c5e2855e0d4d0a806725a365f # v1.50.2
+      - uses: hugoh/gh-workflows/hk-check@75eff30b36c81ff24656d7fe7513054f32bd837e # v1.54.1
 
   # SwiftLint + build (warnings-as-errors) + test + periphery, on macOS —
   # netcheck's whole reason to exist is macOS-specific behavior
