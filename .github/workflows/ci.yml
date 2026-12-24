@@ -39,7 +39,7 @@ jobs:
       - uses: hugoh/gh-workflows/setup@a685ca182ddd031c5e2855e0d4d0a806725a365f # v1.50.2
         with:
           fetch-depth: "0"
-      - uses: hugoh/gh-workflows/hk-check@a685ca182ddd031c5e2855e0d4d0a806725a365f # v1.50.2
+      - uses: hugoh/gh-workflows/hk-check@75eff30b36c81ff24656d7fe7513054f32bd837e # v1.54.1
 
   # SwiftLint + build (warnings-as-errors) + test + periphery, on macOS —
   # netcheck's whole reason to exist is macOS-specific behavior
@@ -104,11 +104,15 @@ jobs:
           path: target/NetCheck.app
           retention-days: 14
 
-  # The single required status check, and all that release waits on. Pages is
-  # deliberately not gated: it only publishes the static site.
+  site:
+    uses: hugoh/gh-workflows/.github/workflows/pages-build.yml@dc97bc8767de1fb20116293aa7fcb20fcdcf81df # v1.54.0
+    permissions:
+      contents: read
+
+  # The single required status check, and all that release and pages wait on.
   ci-gate:
     if: always()
-    needs: [hk, check-macos, build]
+    needs: [hk, check-macos, build, site]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
@@ -152,40 +156,10 @@ jobs:
             "dist/netcheck-${version}-aarch64-apple-darwin.tar.gz" \
             "dist/NetCheck-${version}.zip"
 
-  # Static landing page (site/), deployed to GitHub Pages. Only on pushes to
-  # main — PRs just get the check/build jobs above.
-  pages-build:
+  pages:
+    needs: ci-gate
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: hugoh/gh-workflows/setup@a685ca182ddd031c5e2855e0d4d0a806725a365f # v1.50.2
-      - name: Assemble site
-        run: mise run build:pages
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: site
-
-  pages-deploy:
-    needs: pages-build
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    uses: hugoh/gh-workflows/.github/workflows/pages-deploy.yml@dc97bc8767de1fb20116293aa7fcb20fcdcf81df # v1.54.0
     permissions:
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
