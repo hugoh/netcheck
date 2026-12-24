@@ -21,6 +21,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The Swift jobs need macOS runners, which can take a while to get: a PR that only
+  # touches lint tools skips them. SwiftLint and SwiftFormat are not among those tools:
+  # check-macos is what runs them.
+  changes:
+    timeout-minutes: 2
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!hk.pkl'
+              - '!.config/mise/conf.d/lint.toml'
+              - '!.{gitleaks,rumdl,ryl,typos}.toml'
+              - '!biome.json'
+              - '!.renovaterc.json'
+              - '!.github/workflows/semantic-pr.yml'
+
   # Fast, cheap lint sweep on Linux: rumdl/gitleaks/actionlint/typos/
   # shellcheck/etc. Language-agnostic — no toolchain install.
   hk:
@@ -45,6 +71,8 @@ jobs:
   # netcheck's whole reason to exist is macOS-specific behavior
   # (SystemConfiguration, CoreWLAN, the routing table, ICMP).
   check-macos:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     concurrency:
@@ -77,6 +105,8 @@ jobs:
 
   # Release build + app bundle. Runs in parallel with check-macos.
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     concurrency:
@@ -112,7 +142,7 @@ jobs:
   # The single required status check, and all that release and pages wait on.
   ci-gate:
     if: always()
-    needs: [hk, check-macos, build, site]
+    needs: [changes, hk, check-macos, build, site]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
@@ -120,6 +150,7 @@ jobs:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
+          allowed-skips: check-macos, build
 
   release:
     needs: ci-gate
