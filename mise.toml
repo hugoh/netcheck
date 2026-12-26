@@ -1,5 +1,5 @@
 [tools]
 swiftlint = "0.65.1"
 swiftformat = { version = "0.64.8", os = ["macos"] }
-pandoc = "3.14"
+pandoc = "3.15"
 "aqua:peripheryapp/periphery" = { version = "3.8.0", os = ["macos"] }
