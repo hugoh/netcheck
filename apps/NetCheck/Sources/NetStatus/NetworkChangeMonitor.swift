@@ -12,21 +12,25 @@ public final class NetworkChangeMonitor: Sendable {
 
     public init() {}
 
-    /// A stream that yields once per path change. The first change the
-    /// monitor reports after start is suppressed — it's the initial state,
-    /// not a change — so a consumer that already ran one check at startup
-    /// doesn't immediately run a second.
+    /// Yields on path changes; changes that arrive while the consumer is busy
+    /// collapse into one. The first path the monitor reports after start is
+    /// suppressed — it's the initial state, not a change — so a consumer that
+    /// already ran one check at startup doesn't immediately run a second.
     public func changes() -> AsyncStream<Void> {
-        AsyncStream { continuation in
-            let sentInitial = OnceFlag()
-            monitor.pathUpdateHandler = { _ in
-                if sentInitial.claim() {
-                    return
-                }
-                continuation.yield(())
+        let (changes, continuation) = Self.makeChangeStream()
+        let sentInitial = OnceFlag()
+        monitor.pathUpdateHandler = { _ in
+            if sentInitial.claim() {
+                return
             }
-            monitor.start(queue: queue)
-            continuation.onTermination = { [monitor] _ in monitor.cancel() }
+            continuation.yield()
         }
+        monitor.start(queue: queue)
+        continuation.onTermination = { [monitor] _ in monitor.cancel() }
+        return changes
+    }
+
+    static func makeChangeStream() -> (AsyncStream<Void>, AsyncStream<Void>.Continuation) {
+        AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     }
 }
