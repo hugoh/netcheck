@@ -5,10 +5,7 @@ import Foundation
 public enum ProbeGroup: Sendable, Hashable {
     case reachability
     case reachabilityV6
-    case gatewayReachability
-    case nameserverReachability
     case domainReachability
-    case nameserverConnect
     case resolution
 }
 
@@ -103,19 +100,7 @@ extension NetStatus {
         group.addTask {
             let resolvers = Probe.listResolvers()
             continuation.yield(.splitDns(Probe.hasSplitDns(resolvers)))
-            let nameservers = Probe.nameserverIps(resolvers)
             continuation.yield(.resolvers(resolvers))
-            await Probe.pingEach(nameservers) {
-                continuation.yield(.ping(group: .nameserverReachability, result: $0))
-            }
-            await Probe.connectEach(nameservers, port: 53) {
-                continuation.yield(.connect(group: .nameserverConnect, result: $0))
-            }
-        }
-        group.addTask {
-            await Probe.pingEach(Probe.defaultGatewayIps()) {
-                continuation.yield(.ping(group: .gatewayReachability, result: $0))
-            }
         }
         group.addTask { continuation.yield(.proxy(Probe.proxyConfig())) }
         group.addTask { await continuation.yield(.path(Probe.pathStatus())) }

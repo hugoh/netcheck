@@ -101,9 +101,7 @@ struct PartialNetworkStatus {
         case .reachabilityV6:
             upsert(\.reachabilityV6, result, key: { $0.target },
                    rowKey: "reachabilityV6:\(result.target)", generation: generation)
-        case .gatewayReachability, .nameserverReachability:
-            break // not surfaced in this UI
-        case .domainReachability, .nameserverConnect, .resolution:
+        case .domainReachability, .resolution:
             break // never delivered as a ping
         }
     }
