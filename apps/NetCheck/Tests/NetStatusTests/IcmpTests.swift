@@ -21,6 +21,13 @@ struct IcmpTests {
         #expect(result.rttMs == nil)
     }
 
+    @Test func parsesAddressesWithAndWithoutAnInterface() {
+        #expect(Probe.numericAddress("1.1.1.1") != nil)
+        #expect(Probe.numericAddress("2606:4700:4700::1111") != nil)
+        #expect(Probe.numericAddress("fe80::1%lo0") != nil)
+        #expect(Probe.numericAddress("example.com") == nil)
+    }
+
     private static func reply(identifier: UInt16, sequence: UInt16) -> [UInt8] {
         [0, 0, 0, 0, UInt8(identifier >> 8), UInt8(identifier & 0xFF), UInt8(sequence >> 8), UInt8(sequence & 0xFF)]
     }
@@ -43,6 +50,10 @@ struct IcmpLiveTests {
         #expect(result.reachable)
         #expect(result.rttMs != nil)
         #expect((result.rttMs ?? 0) >= 0)
+    }
+
+    @Test func pingsLinkLocalAddressOnItsInterface() async {
+        #expect(await Probe.ping("fe80::1%lo0").reachable)
     }
 
     @Test func pingsLoopbackV6() async {

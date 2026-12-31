@@ -26,20 +26,9 @@ extension Probe {
     }
 
     private static func icmpEcho(_ target: String) -> TimeInterval? {
-        var v4 = in_addr()
-        var v6 = in6_addr()
-        let isV6: Bool
-        if inet_pton(AF_INET, target, &v4) == 1 {
-            isV6 = false
-        } else if inet_pton(AF_INET6, target, &v6) == 1 {
-            isV6 = true
-        } else {
-            return nil
-        }
-
-        let proto = isV6 ? IPPROTO_ICMPV6 : IPPROTO_ICMP
-        let family = isV6 ? AF_INET6 : AF_INET
-        let fd = socket(family, SOCK_DGRAM, proto)
+        guard var address = numericAddress(target) else { return nil }
+        let isV6 = Int32(address.ss_family) == AF_INET6
+        let fd = socket(Int32(address.ss_family), SOCK_DGRAM, isV6 ? IPPROTO_ICMPV6 : IPPROTO_ICMP)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
 
@@ -50,15 +39,17 @@ extension Probe {
 
         let identifier = UInt16.random(in: 0 ... UInt16.max)
         let sequence = UInt16.random(in: 0 ... UInt16.max)
-        let echoType: UInt8 = isV6 ? 128 : 8
         let packet = icmpPacket(
-            type: echoType, identifier: identifier, sequence: sequence, computeChecksum: !isV6
+            type: isV6 ? 128 : 8, identifier: identifier, sequence: sequence, computeChecksum: !isV6
         )
 
         let start = Date()
-        let sent = isV6
-            ? sendEcho(fd: fd, packet: packet, to: &v6)
-            : sendEcho(fd: fd, packet: packet, to: &v4)
+        let length = socklen_t(address.ss_len)
+        let sent = withUnsafePointer(to: &address) { storage in
+            storage.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                sendto(fd, packet, packet.count, 0, $0, length)
+            }
+        }
         guard sent == packet.count else { return nil }
 
         let deadline = start.addingTimeInterval(pingTimeout)
@@ -68,36 +59,19 @@ extension Probe {
         return -start.timeIntervalSinceNow
     }
 
-    private static func sendEcho(fd: Int32, packet: [UInt8], to addr6: inout in6_addr) -> Int {
-        packet.withUnsafeBytes { buffer in
-            withUnsafePointer(to: &addr6) { addr in
-                var sa = sockaddr_in6()
-                sa.sin6_family = sa_family_t(AF_INET6)
-                sa.sin6_addr = addr.pointee
-                return withUnsafePointer(to: &sa) { saPointer in
-                    saPointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { rebound in
-                        sendto(fd, buffer.baseAddress, buffer.count, 0, rebound,
-                               socklen_t(MemoryLayout<sockaddr_in6>.size))
-                    }
-                }
-            }
-        }
-    }
+    /// Parses an IP address, including a scoped one such as `fe80::1%en0`.
+    /// Never does a DNS lookup.
+    static func numericAddress(_ text: String) -> sockaddr_storage? {
+        var hints = addrinfo()
+        hints.ai_flags = AI_NUMERICHOST
 
-    private static func sendEcho(fd: Int32, packet: [UInt8], to addr4: inout in_addr) -> Int {
-        packet.withUnsafeBytes { buffer in
-            withUnsafePointer(to: &addr4) { addr in
-                var sa = sockaddr_in()
-                sa.sin_family = sa_family_t(AF_INET)
-                sa.sin_addr = addr.pointee
-                return withUnsafePointer(to: &sa) { saPointer in
-                    saPointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { rebound in
-                        sendto(fd, buffer.baseAddress, buffer.count, 0, rebound,
-                               socklen_t(MemoryLayout<sockaddr_in>.size))
-                    }
-                }
-            }
-        }
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(text, nil, &hints, &result) == 0, let info = result else { return nil }
+        defer { freeaddrinfo(info) }
+
+        var storage = sockaddr_storage()
+        memcpy(&storage, info.pointee.ai_addr, Int(info.pointee.ai_addrlen))
+        return storage
     }
 
     private static func awaitEchoReply(
