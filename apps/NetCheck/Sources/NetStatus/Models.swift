@@ -347,7 +347,8 @@ public struct NetworkStatus: Codable, Sendable, Equatable {
             .map { $0 >= Defaults.degradedTcpMedianMs } ?? false
         let slowDns = median(resolution.compactMap { $0.resolved ? $0.durationMs : nil })
             .map { $0 >= Defaults.degradedDnsMedianMs } ?? false
-        let lossy = [reachability, reachabilityV6].filter { !$0.isEmpty }
+        // A family with no reply at all is blocked ICMP, not packet loss.
+        let lossy = [reachability, reachabilityV6].filter { $0.contains(where: \.reachable) }
             .map { Double($0.filter { !$0.reachable }.count) / Double($0.count) }
             .min().map { $0 > Defaults.degradedPingLoss } ?? false
         let hasV6 = ipStack == .dualStack || ipStack == .ipv6Only
