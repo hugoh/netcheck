@@ -5,7 +5,7 @@ import SystemConfiguration
 /// A tunnel-family interface name (VPN/PPP). Shared by VPN classification
 /// and split-DNS detection so both agree on what a VPN interface is.
 func isTunnelInterface(_ name: String) -> Bool {
-    name.hasPrefix("utun") || name.hasPrefix("ppp") || name.hasPrefix("tun")
+    ["utun", "ppp", "tun", "ipsec"].contains(where: name.hasPrefix)
 }
 
 extension Probe {

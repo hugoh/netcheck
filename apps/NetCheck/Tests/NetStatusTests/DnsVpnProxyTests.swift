@@ -35,6 +35,13 @@ struct VpnClassificationTests {
         #expect(status.tunnels == ["utun3"])
     }
 
+    @Test func builtInIkev2InterfaceIsATunnel() {
+        let status = Probe.classifyTunnels(
+            [iface("ipsec0", up: true, ["10.1.1.2/32"])], primary: "en0", routedSubnets: []
+        )
+        #expect(status.tunnels == ["ipsec0"])
+    }
+
     @Test func fullTunnelWhenPrimaryIsTheTunnel() {
         let status = Probe.classifyTunnels(
             [iface("utun3", up: true, ["10.10.0.5/24"])], primary: "utun3", routedSubnets: []
