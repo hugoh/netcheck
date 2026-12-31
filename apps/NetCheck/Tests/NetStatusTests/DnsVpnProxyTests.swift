@@ -93,6 +93,20 @@ struct DnsHelperTests {
         #expect(Probe.vpnScopedDomains([en0, utun3, utun4]) == ["corp.example.com", "vpn.example.net"])
     }
 
+    @Test func manualDnsServersOverrideTheOnesFromTheRouter() {
+        let state: [String: Any] = ["ServerAddresses": ["192.168.1.1"], "DomainName": "lan"]
+        let merged = Probe.effectiveDns(setup: ["ServerAddresses": ["1.1.1.1"]], state: state)
+        #expect(merged["ServerAddresses"] as? [String] == ["1.1.1.1"])
+        #expect(merged["DomainName"] as? String == "lan")
+    }
+
+    @Test func emptyManualDnsKeepsTheRouterServers() {
+        let merged = Probe.effectiveDns(
+            setup: ["ServerAddresses": [String]()], state: ["ServerAddresses": ["192.168.1.1"]]
+        )
+        #expect(merged["ServerAddresses"] as? [String] == ["192.168.1.1"])
+    }
+
     @Test func nameserverIpsDedupPreservingOrder() {
         let a = resolver(nameservers: ["9.9.9.9"], ifName: "en0")
         let b = resolver(nameservers: ["9.9.9.9", "1.1.1.1"], ifName: "en0")

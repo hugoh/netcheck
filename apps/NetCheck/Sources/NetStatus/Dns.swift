@@ -3,50 +3,54 @@ import Foundation
 import SystemConfiguration
 
 public extension Probe {
-    /// Every network service's DNS configuration, each scoped to its own
-    /// interface; the service backing the default route (`PrimaryService`)
-    /// is additionally emitted as the unscoped systemwide resolver. A
-    /// from-scratch `SCDynamicStore` derivation, not a reproduction of
-    /// `scutil --dns` (no mDNS/private-SPI entries).
+    /// Every active network service's DNS configuration, each scoped to its
+    /// own interface, then the merged configuration macOS uses systemwide as
+    /// the unscoped resolver. A from-scratch `SCDynamicStore` derivation, not
+    /// a reproduction of `scutil --dns` (no mDNS/private-SPI entries).
     static func listResolvers() -> [Resolver] {
         guard let store = SCStore.make("netcheck-dns") else { return [] }
 
-        let primaryService = SCStore.dictionary(store, "State:/Network/Global/IPv4")
-            .flatMap { SCStore.string($0, "PrimaryService") }
+        let services = Set(
+            SCStore.keys(store, matching: "(Setup|State):/Network/Service/[^/]+/DNS")
+                .map { $0.split(separator: "/")[3] }
+        ).sorted()
 
-        var resolvers: [Resolver] = []
-        for key in SCStore.keys(store, matching: "State:/Network/Service/.*/DNS") {
-            guard let dnsDict = SCStore.dictionary(store, key) else { continue }
+        var resolvers: [Resolver] = services.compactMap { service in
+            let path = "/Network/Service/\(service)"
+            let state = SCStore.dictionary(store, "State:\(path)/DNS")
+            let ifName = interfaceName(store, servicePath: path)
+            guard state != nil || ifName != nil else { return nil }
 
-            let nameservers = SCStore.stringArray(dnsDict, "ServerAddresses")
-            let ifName = interfaceName(store, forServiceKey: key)
-            let ifIndex = ifName.flatMap(interfaceIndex)
-            let reachable = nameservers.first.map(SCStore.isReachable) ?? false
-            let isPrimary = primaryService.map { key.contains("/Service/\($0)/") } ?? false
-
-            resolvers.append(
-                buildResolver(dnsDict, ifName: ifName, ifIndex: ifIndex, scoped: true, reachable: reachable)
+            let dns = effectiveDns(
+                setup: SCStore.dictionary(store, "Setup:\(path)/DNS") ?? [:], state: state ?? [:]
             )
-            if isPrimary {
-                resolvers.append(
-                    buildResolver(dnsDict, ifName: nil, ifIndex: nil, scoped: false, reachable: reachable)
-                )
-            }
+            guard !dns.isEmpty else { return nil }
+            return buildResolver(dns, ifName: ifName, ifIndex: ifName.flatMap(interfaceIndex), scoped: true)
+        }
+        if let global = SCStore.dictionary(store, "State:/Network/Global/DNS") {
+            resolvers.append(buildResolver(global, ifName: nil, ifIndex: nil, scoped: false))
         }
         return resolvers
     }
 
+    /// Settings entered by hand (`Setup:`) win over those from DHCP or a VPN
+    /// (`State:`), key by key; an empty list counts as not set.
+    internal static func effectiveDns(setup: [String: Any], state: [String: Any]) -> [String: Any] {
+        state.merging(setup.filter { ($0.value as? [Any])?.isEmpty != true }) { _, manual in manual }
+    }
+
     internal static func buildResolver(
-        _ dnsDict: [String: Any], ifName: String?, ifIndex: UInt32?, scoped: Bool, reachable: Bool
+        _ dnsDict: [String: Any], ifName: String?, ifIndex: UInt32?, scoped: Bool
     ) -> Resolver {
-        Resolver(
+        let nameservers = SCStore.stringArray(dnsDict, "ServerAddresses")
+        return Resolver(
             domain: SCStore.string(dnsDict, "DomainName"),
             searchDomains: SCStore.stringArray(dnsDict, "SearchDomains"),
-            nameservers: SCStore.stringArray(dnsDict, "ServerAddresses"),
+            nameservers: nameservers,
             ifIndex: ifIndex,
             ifName: ifName,
             scoped: scoped,
-            reachable: reachable
+            reachable: nameservers.first.map(SCStore.isReachable) ?? false
         )
     }
 
@@ -84,11 +88,10 @@ public extension Probe {
     }
 
     private static func interfaceName(
-        _ store: SCDynamicStore, forServiceKey dnsKey: String
+        _ store: SCDynamicStore, servicePath: String
     ) -> String? {
         for family in ["IPv4", "IPv6"] {
-            let key = dnsKey.replacingOccurrences(of: "/DNS", with: "/\(family)")
-            if let dict = SCStore.dictionary(store, key),
+            if let dict = SCStore.dictionary(store, "State:\(servicePath)/\(family)"),
                let name = SCStore.string(dict, "InterfaceName") {
                 return name
             }
