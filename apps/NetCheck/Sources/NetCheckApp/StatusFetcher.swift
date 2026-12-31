@@ -33,6 +33,7 @@ final class StatusFetcher: ObservableObject {
     private let changeDebounce: Duration = .milliseconds(300)
 
     private let collect: (CollectScope) -> AsyncStream<StatusField>
+    private let pathChanges: () -> AsyncStream<Void>
     private var generation = 0
     private var currentCheck: Task<Void, Never>?
     private var autoLoop: Task<Void, Never>?
@@ -40,9 +41,11 @@ final class StatusFetcher: ObservableObject {
 
     init(
         collect: @escaping (CollectScope) -> AsyncStream<StatusField> = { NetStatus.collectStreaming(scope: $0) },
+        pathChanges: @escaping () -> AsyncStream<Void> = { NetworkChangeMonitor().changes() },
         healthyInterval: Duration = .seconds(60)
     ) {
         self.collect = collect
+        self.pathChanges = pathChanges
         self.healthyInterval = healthyInterval
         // The first check is a full one; the auto-loop's own probes don't
         // duplicate it.
@@ -76,8 +79,7 @@ final class StatusFetcher: ObservableObject {
     }
 
     private func watchPathChanges() async {
-        let monitor = NetworkChangeMonitor()
-        for await _ in monitor.changes() {
+        for await _ in pathChanges() {
             try? await Task.sleep(for: changeDebounce)
             guard !Task.isCancelled else { return }
             runCheck(scope: .full, manual: false)

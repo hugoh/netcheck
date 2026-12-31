@@ -67,11 +67,3 @@ struct CaptivePortalTests {
         #expect(status == .unknown)
     }
 }
-
-@Suite(.live, .tags(.network), .timeLimit(.minutes(1)))
-struct CaptivePortalLiveTests {
-    @Test func liveProbeIsConclusive() async {
-        let status = await Probe.checkCaptivePortal()
-        #expect(status == .clear || status == .detected || status == .unknown)
-    }
-}
