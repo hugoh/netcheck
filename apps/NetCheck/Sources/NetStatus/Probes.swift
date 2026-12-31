@@ -5,15 +5,15 @@ import Foundation
 /// `CaptivePortal`, `Icmp`, `Resolution`, `Connect`); the `*All` helpers
 /// here fan a probe out over a target list, preserving input order.
 public enum Probe {
-    static func pingAll(_ targets: [String]) async -> [PingResult] {
+    public static func pingAll(_ targets: [String]) async -> [PingResult] {
         await orderedResults(targets) { await ping($0) }
     }
 
-    static func resolveAll(_ domains: [String]) async -> [ResolutionResult] {
+    public static func resolveAll(_ domains: [String]) async -> [ResolutionResult] {
         await orderedResults(domains) { await resolve($0) }
     }
 
-    static func connectAll(_ targets: [String], port: UInt16) async -> [ConnectResult] {
+    public static func connectAll(_ targets: [String], port: UInt16) async -> [ConnectResult] {
         await orderedResults(targets) { await connect($0, port: port) }
     }
 

@@ -104,15 +104,16 @@ extension Probe {
         }
     }
 
-    /// Which IP families have a routable (non-link-local) address on an up,
-    /// non-loopback interface.
+    /// Which IP families have an internet-capable address on an up,
+    /// non-loopback interface. IPv6 counts only global unicast (`2000::/3`):
+    /// a unique-local `fd…` address, as Tailscale assigns, is no IPv6 internet.
     public static func ipStack(_ interfaces: [NetInterface]) -> IpStack {
         var hasV4 = false
         var hasV6 = false
         for iface in interfaces where iface.up && !iface.loopback {
             for addr in iface.addresses where !isLinkLocal(addr) {
                 if addr.contains(":") {
-                    hasV6 = true
+                    hasV6 = hasV6 || addr.hasPrefix("2") || addr.hasPrefix("3")
                 } else {
                     hasV4 = true
                 }

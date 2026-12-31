@@ -6,11 +6,11 @@ private func iface(_ name: String, up: Bool, _ addresses: [String]) -> NetInterf
 }
 
 private func resolver(
-    domain: String? = nil, search: [String] = [], nameservers: [String],
+    domain: String? = nil, search: [String] = [], match: [String] = [], nameservers: [String],
     ifName: String?, scoped: Bool = true
 ) -> Resolver {
     Resolver(
-        domain: domain, searchDomains: search, nameservers: nameservers,
+        domain: domain, searchDomains: search, matchDomains: match, nameservers: nameservers,
         ifIndex: ifName.map { _ in 11 }, ifName: ifName, scoped: scoped, reachable: true
     )
 }
@@ -35,12 +35,26 @@ struct VpnClassificationTests {
         #expect(status.tunnels == ["utun3"])
     }
 
+    @Test func builtInIkev2InterfaceIsATunnel() {
+        let status = Probe.classifyTunnels(
+            [iface("ipsec0", up: true, ["10.1.1.2/32"])], primary: "en0", routedSubnets: []
+        )
+        #expect(status.tunnels == ["ipsec0"])
+    }
+
     @Test func fullTunnelWhenPrimaryIsTheTunnel() {
         let status = Probe.classifyTunnels(
             [iface("utun3", up: true, ["10.10.0.5/24"])], primary: "utun3", routedSubnets: []
         )
         #expect(status.connected)
         #expect(!status.splitTunnel)
+    }
+
+    @Test func primaryInterfaceFallsBackToIpv6() {
+        let v4 = ["PrimaryInterface": "en0"], v6 = ["PrimaryInterface": "en5"]
+        #expect(Probe.primaryInterface(ipv4: v4, ipv6: v6) == "en0")
+        #expect(Probe.primaryInterface(ipv4: nil, ipv6: v6) == "en5")
+        #expect(Probe.primaryInterface(ipv4: nil, ipv6: nil) == nil)
     }
 
     @Test func routedSubnetsClearedWhenNotConnected() {
@@ -81,9 +95,46 @@ struct DnsHelperTests {
         )
     }
 
+    @Test func vpnHandlingAllDnsIsNotSplitDns() {
+        let vpn = resolver(domain: "corp", nameservers: ["10.0.0.53"], ifName: "utun4")
+        let systemwide = resolver(nameservers: ["10.0.0.53"], ifName: nil, scoped: false)
+        #expect(!Probe.hasSplitDns([vpn, systemwide]))
+        #expect(Probe.vpnScopedDomains([vpn, systemwide]).isEmpty)
+        #expect(Probe.hasSplitDns([vpn, resolver(nameservers: ["9.9.9.9"], ifName: nil, scoped: false)]))
+    }
+
+    @Test func vpnScopedDomainsPrefersMatchDomains() {
+        let vpn = resolver(
+            domain: "ignored", match: ["corp.example.com", "", "lab.example.com"],
+            nameservers: ["10.0.0.53"], ifName: "utun4"
+        )
+        #expect(Probe.vpnScopedDomains([vpn]) == ["corp.example.com", "lab.example.com"])
+    }
+
+    @Test func buildResolverReadsMatchDomains() {
+        let built = Probe.buildResolver(
+            ["SupplementalMatchDomains": ["corp.example.com"]], ifName: "utun4", ifIndex: 9, scoped: true
+        )
+        #expect(built.matchDomains == ["corp.example.com"])
+    }
+
     @Test func vpnScopedDomainsCollectsDomainThenSearchFallback() {
         let utun4 = resolver(search: ["vpn.example.net"], nameservers: ["192.0.2.31"], ifName: "utun4")
         #expect(Probe.vpnScopedDomains([en0, utun3, utun4]) == ["corp.example.com", "vpn.example.net"])
+    }
+
+    @Test func manualDnsServersOverrideTheOnesFromTheRouter() {
+        let state: [String: Any] = ["ServerAddresses": ["192.168.1.1"], "DomainName": "lan"]
+        let merged = Probe.effectiveDns(setup: ["ServerAddresses": ["1.1.1.1"]], state: state)
+        #expect(merged["ServerAddresses"] as? [String] == ["1.1.1.1"])
+        #expect(merged["DomainName"] as? String == "lan")
+    }
+
+    @Test func emptyManualDnsKeepsTheRouterServers() {
+        let merged = Probe.effectiveDns(
+            setup: ["ServerAddresses": [String]()], state: ["ServerAddresses": ["192.168.1.1"]]
+        )
+        #expect(merged["ServerAddresses"] as? [String] == ["192.168.1.1"])
     }
 
     @Test func nameserverIpsDedupPreservingOrder() {

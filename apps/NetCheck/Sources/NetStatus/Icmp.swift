@@ -26,20 +26,9 @@ extension Probe {
     }
 
     private static func icmpEcho(_ target: String) -> TimeInterval? {
-        var v4 = in_addr()
-        var v6 = in6_addr()
-        let isV6: Bool
-        if inet_pton(AF_INET, target, &v4) == 1 {
-            isV6 = false
-        } else if inet_pton(AF_INET6, target, &v6) == 1 {
-            isV6 = true
-        } else {
-            return nil
-        }
-
-        let proto = isV6 ? IPPROTO_ICMPV6 : IPPROTO_ICMP
-        let family = isV6 ? AF_INET6 : AF_INET
-        let fd = socket(family, SOCK_DGRAM, proto)
+        guard var address = numericAddress(target) else { return nil }
+        let isV6 = Int32(address.ss_family) == AF_INET6
+        let fd = socket(Int32(address.ss_family), SOCK_DGRAM, isV6 ? IPPROTO_ICMPV6 : IPPROTO_ICMP)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
 
@@ -48,76 +37,78 @@ extension Probe {
         )
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
 
+        let identifier = UInt16.random(in: 0 ... UInt16.max)
         let sequence = UInt16.random(in: 0 ... UInt16.max)
-        let echoType: UInt8 = isV6 ? 128 : 8
-        let packet = icmpPacket(type: echoType, sequence: sequence, computeChecksum: !isV6)
+        let packet = icmpPacket(
+            type: isV6 ? 128 : 8, identifier: identifier, sequence: sequence, computeChecksum: !isV6
+        )
 
         let start = Date()
-        let sent = isV6
-            ? sendEcho(fd: fd, packet: packet, to: &v6)
-            : sendEcho(fd: fd, packet: packet, to: &v4)
+        let length = socklen_t(address.ss_len)
+        let sent = withUnsafePointer(to: &address) { storage in
+            storage.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                sendto(fd, packet, packet.count, 0, $0, length)
+            }
+        }
         guard sent == packet.count else { return nil }
 
         let deadline = start.addingTimeInterval(pingTimeout)
-        guard awaitEchoReply(fd: fd, sequence: sequence, isV6: isV6, deadline: deadline) else {
-            return nil
-        }
+        guard awaitEchoReply(
+            fd: fd, identifier: identifier, sequence: sequence, isV6: isV6, deadline: deadline
+        ) else { return nil }
         return -start.timeIntervalSinceNow
     }
 
-    private static func sendEcho(fd: Int32, packet: [UInt8], to addr6: inout in6_addr) -> Int {
-        packet.withUnsafeBytes { buffer in
-            withUnsafePointer(to: &addr6) { addr in
-                var sa = sockaddr_in6()
-                sa.sin6_family = sa_family_t(AF_INET6)
-                sa.sin6_addr = addr.pointee
-                return withUnsafePointer(to: &sa) { saPointer in
-                    saPointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { rebound in
-                        sendto(fd, buffer.baseAddress, buffer.count, 0, rebound,
-                               socklen_t(MemoryLayout<sockaddr_in6>.size))
-                    }
-                }
-            }
-        }
+    public static func isIpAddress(_ text: String) -> Bool {
+        numericAddress(text) != nil
     }
 
-    private static func sendEcho(fd: Int32, packet: [UInt8], to addr4: inout in_addr) -> Int {
-        packet.withUnsafeBytes { buffer in
-            withUnsafePointer(to: &addr4) { addr in
-                var sa = sockaddr_in()
-                sa.sin_family = sa_family_t(AF_INET)
-                sa.sin_addr = addr.pointee
-                return withUnsafePointer(to: &sa) { saPointer in
-                    saPointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { rebound in
-                        sendto(fd, buffer.baseAddress, buffer.count, 0, rebound,
-                               socklen_t(MemoryLayout<sockaddr_in>.size))
-                    }
-                }
-            }
-        }
+    /// Parses an IP address, including a scoped one such as `fe80::1%en0`.
+    /// Never does a DNS lookup.
+    static func numericAddress(_ text: String) -> sockaddr_storage? {
+        var hints = addrinfo()
+        hints.ai_flags = AI_NUMERICHOST
+
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(text, nil, &hints, &result) == 0, let info = result else { return nil }
+        defer { freeaddrinfo(info) }
+
+        var storage = sockaddr_storage()
+        memcpy(&storage, info.pointee.ai_addr, Int(info.pointee.ai_addrlen))
+        return storage
     }
 
-    private static func awaitEchoReply(fd: Int32, sequence: UInt16, isV6: Bool, deadline: Date) -> Bool {
-        let replyType: UInt8 = isV6 ? 129 : 0
+    private static func awaitEchoReply(
+        fd: Int32, identifier: UInt16, sequence: UInt16, isV6: Bool, deadline: Date
+    ) -> Bool {
         var buffer = [UInt8](repeating: 0, count: 1500)
         while Date() < deadline {
             let received = recv(fd, &buffer, buffer.count, 0)
             guard received > 0 else { return false }
             let icmp = icmpPayload(buffer, count: received, isV6: isV6)
-            // Dedicated socket, one outstanding request: an echo reply is
-            // ours. The kernel rewrites the identifier, and the sequence in
-            // the echoed payload is only a tie-breaker if it survived.
-            guard icmp.count >= 8, icmp[0] == replyType else { continue }
-            let echoedSequence = UInt16(icmp[6]) << 8 | UInt16(icmp[7])
-            if echoedSequence == sequence || echoedSequence == 0 {
+            if isEchoReply(icmp, identifier: identifier, sequence: sequence, isV6: isV6) {
                 return true
             }
         }
         return false
     }
 
-    private static func icmpPacket(type: UInt8, sequence: UInt16, computeChecksum: Bool) -> [UInt8] {
-        var packet: [UInt8] = [type, 0, 0, 0, 0, 0, UInt8(sequence >> 8), UInt8(sequence & 0xFF)]
+    /// macOS delivers every echo reply to every open ICMP socket, including
+    /// replies to other processes' pings, so both fields must match.
+    static func isEchoReply(_ icmp: [UInt8], identifier: UInt16, sequence: UInt16, isV6: Bool) -> Bool {
+        guard icmp.count >= 8, icmp[0] == (isV6 ? 129 : 0) else { return false }
+        return UInt16(icmp[4]) << 8 | UInt16(icmp[5]) == identifier
+            && UInt16(icmp[6]) << 8 | UInt16(icmp[7]) == sequence
+    }
+
+    private static func icmpPacket(
+        type: UInt8, identifier: UInt16, sequence: UInt16, computeChecksum: Bool
+    ) -> [UInt8] {
+        var packet: [UInt8] = [
+            type, 0, 0, 0,
+            UInt8(identifier >> 8), UInt8(identifier & 0xFF),
+            UInt8(sequence >> 8), UInt8(sequence & 0xFF),
+        ]
         packet.append(contentsOf: pingPayload)
         if computeChecksum {
             let sum = checksum(packet)

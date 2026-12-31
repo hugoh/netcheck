@@ -75,14 +75,6 @@ struct ContentView: View {
             Group {
                 if fetcher.status.hasAny {
                     tabbedContent(fetcher.status)
-                } else if let error = fetcher.errorMessage {
-                    VStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.orange)
-                        Text(error).multilineTextAlignment(.center).padding()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ProgressView("Collecting network status...")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -172,8 +164,7 @@ struct ContentView: View {
         .font(.callout)
     }
 
-    /// Hidden buttons carrying keyboard shortcuts Cmd+1-4, echoing
-    /// netcheck-tui/-gui's number-key tab switching.
+    /// Hidden buttons carrying keyboard shortcuts Cmd+1-4.
     private var tabKeyShortcuts: some View {
         ForEach(Tab.allCases, id: \.self) { tab in
             Button("") { activeTab = tab }

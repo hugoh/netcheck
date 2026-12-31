@@ -1,22 +1,36 @@
 #!/usr/bin/env bash
-#MISE description="Build NetCheck in release mode and wrap it in an ad-hoc-signed .app bundle"
+#MISE description="Build NetCheck (release, or debug with that argument) as an ad-hoc-signed .app bundle"
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SWIFT_DIR="$ROOT_DIR/apps/NetCheck"
-APP_NAME="NetCheck"
 EXE_NAME="NetCheckApp"
-BUNDLE_ID="net.larve.netcheck"
+CONFIG="${1:-release}"
+case "$CONFIG" in
+release)
+	APP_NAME="NetCheck"
+	BUNDLE_ID="net.larve.netcheck"
+	APP_DIR="$ROOT_DIR/target/NetCheck.app"
+	;;
+debug)
+	APP_NAME="netcheck (dev)"
+	BUNDLE_ID="net.larve.netcheck.dev"
+	APP_DIR="$ROOT_DIR/target/dev-app/NetCheck.app"
+	;;
+*)
+	echo "usage: bundle:swiftui [release|debug]" >&2
+	exit 1
+	;;
+esac
 VERSION="${NETCHECK_VERSION:-0.0.0}"
 
-BUILD_DIR="$SWIFT_DIR/.build/release"
-APP_DIR="$ROOT_DIR/target/${APP_NAME}.app"
+BUILD_DIR="$SWIFT_DIR/.build/$CONFIG"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
-echo "Building $APP_NAME (release)..."
-(cd "$SWIFT_DIR" && swift build -c release --product "$EXE_NAME")
+echo "Building $APP_NAME ($CONFIG)..."
+(cd "$SWIFT_DIR" && swift build -c "$CONFIG" --product "$EXE_NAME")
 
 echo "Assembling $APP_DIR..."
 rm -rf "$APP_DIR"

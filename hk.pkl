@@ -29,11 +29,7 @@ local linters = (common) {
         glob = List("scripts/gen_icon.swift", "mise-tasks/icon/gen", "assets/.icon-source.sha256")
         check = "mise run check:icon"
     }
-    // Plain `cog check` (whole history), not `--from-latest-tag`: this repo
-    // has no release tag yet, and `--from-latest-tag` hard-errors with
-    // "unable to get any tag" until one exists. Cheap to check full history
-    // at this size — worth switching to `--from-latest-tag` once v0.1.0 is
-    // tagged, to match the pattern other repos use.
+    // Whole history, not `--from-latest-tag`: cheap at this size.
     ["conventional_commit"] {
         check = "cog check"
     }

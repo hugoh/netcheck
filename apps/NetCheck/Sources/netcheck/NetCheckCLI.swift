@@ -2,9 +2,6 @@ import ArgumentParser
 import Foundation
 import NetStatus
 
-/// Release tag when built by CI (`NETCHECK_VERSION`), `dev` otherwise.
-let netcheckVersion = ProcessInfo.processInfo.environment["NETCHECK_VERSION"] ?? "dev"
-
 @main
 struct NetCheck: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -94,12 +91,18 @@ struct Connection: AsyncParsableCommand {
 }
 
 struct Ping: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Ping one or more hosts")
+    static let configuration = CommandConfiguration(abstract: "Ping one or more IP addresses")
     @Argument(help: "IP addresses to ping (defaults to well-known public DNS IPs)")
     var targets: [String] = Defaults.pingTargets
 
+    func validate() throws {
+        if let name = targets.first(where: { !Probe.isIpAddress($0) }) {
+            throw ValidationError("'\(name)' is not an IP address. Use `netcheck resolve` to look up a name.")
+        }
+    }
+
     func run() async throws {
-        await printJSON(withOrderedResults(targets) { await Probe.ping($0) })
+        await printJSON(Probe.pingAll(targets))
     }
 }
 
@@ -109,7 +112,7 @@ struct Resolve: AsyncParsableCommand {
     var domains: [String] = Defaults.resolutionTargets
 
     func run() async throws {
-        await printJSON(withOrderedResults(domains) { await Probe.resolve($0) })
+        await printJSON(Probe.resolveAll(domains))
     }
 }
 
@@ -121,23 +124,6 @@ struct Connect: AsyncParsableCommand {
     var port: UInt16 = 443
 
     func run() async throws {
-        let port = port
-        await printJSON(withOrderedResults(targets) { await Probe.connect($0, port: port) })
-    }
-}
-
-/// Runs `probe` over `items` concurrently, returning results in input order.
-private func withOrderedResults<Result: Sendable>(
-    _ items: [String], _ probe: @Sendable @escaping (String) async -> Result
-) async -> [Result] {
-    await withTaskGroup(of: (Int, Result).self) { group in
-        for (index, item) in items.enumerated() {
-            group.addTask { await (index, probe(item)) }
-        }
-        var results = [Result?](repeating: nil, count: items.count)
-        for await (index, result) in group {
-            results[index] = result
-        }
-        return results.compactMap(\.self)
+        await printJSON(Probe.connectAll(targets, port: port))
     }
 }

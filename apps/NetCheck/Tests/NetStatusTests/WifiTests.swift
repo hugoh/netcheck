@@ -83,6 +83,7 @@ struct WifiFormattingTests {
     @Test func formatsPhyMode() {
         #expect(formatPhyMode(.mode11ax) == "802.11ax")
         #expect(formatPhyMode(.mode11ac) == "802.11ac")
+        #expect(CWPHYMode(rawValue: 7).map(formatPhyMode) == "802.11be")
     }
 }
 

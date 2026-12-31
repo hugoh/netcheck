@@ -52,6 +52,11 @@ struct IpStackTests {
         #expect(Probe.ipStack([iface("en0", up: true, ["2001:db8::1/64"])]) == .ipv6Only)
     }
 
+    @Test func uniqueLocalV6IsNotInternetV6() {
+        let tailscale = iface("utun4", up: true, ["100.64.0.2/32", "fd7a:115c:a1e0::1/48"])
+        #expect(Probe.ipStack([iface("en0", up: true, ["192.168.1.42/24"]), tailscale]) == .ipv4Only)
+    }
+
     @Test func noneWhenNoRoutableAddress() {
         #expect(Probe.ipStack([iface("en0", up: true, ["fe80::1/64"])]) == .none)
     }

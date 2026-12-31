@@ -108,6 +108,10 @@ struct ConnectivityTests {
         #expect(Self.rollup(v4: [nil, nil, nil], v6: [10, 10, 10]) == .online)
     }
 
+    @Test func blockedIcmpIsNotPacketLoss() {
+        #expect(Self.rollup(v4: [nil, nil, nil], v6: [nil, nil, nil], ipStack: .ipv4Only) == .online)
+    }
+
     @Test func deadV6OnDualStackIsDegraded() {
         #expect(Self.rollup(v6: [nil, nil, nil], ipStack: .dualStack) == .degraded)
         #expect(Self.rollup(v6: [nil, nil, nil], ipStack: .ipv4Only) == .online)

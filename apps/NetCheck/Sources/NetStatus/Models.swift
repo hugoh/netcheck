@@ -42,12 +42,19 @@ public struct VpnStatus: Codable, Sendable, Equatable {
 
 public struct Resolver: Codable, Identifiable, Sendable, Equatable {
     public var id: String {
-        (domain ?? searchDomains.first ?? "*") + (ifName ?? "") + (scoped ? "s" : "u")
+        label + (ifName ?? "") + (scoped ? "s" : "u")
             + nameservers.joined(separator: ",")
+    }
+
+    /// The domain this resolver serves, for display; `*` when it serves any.
+    public var label: String {
+        domain ?? matchDomains.first { !$0.isEmpty } ?? searchDomains.first ?? "*"
     }
 
     public let domain: String?
     public let searchDomains: [String]
+    /// The only domains macOS sends to this resolver, when a VPN sets them.
+    public let matchDomains: [String]
     public let nameservers: [String]
     public let ifIndex: UInt32?
     public let ifName: String?
@@ -55,11 +62,12 @@ public struct Resolver: Codable, Identifiable, Sendable, Equatable {
     public let reachable: Bool
 
     public init(
-        domain: String?, searchDomains: [String], nameservers: [String],
+        domain: String?, searchDomains: [String], matchDomains: [String], nameservers: [String],
         ifIndex: UInt32?, ifName: String?, scoped: Bool, reachable: Bool
     ) {
         self.domain = domain
         self.searchDomains = searchDomains
+        self.matchDomains = matchDomains
         self.nameservers = nameservers
         self.ifIndex = ifIndex
         self.ifName = ifName
@@ -347,7 +355,8 @@ public struct NetworkStatus: Codable, Sendable, Equatable {
             .map { $0 >= Defaults.degradedTcpMedianMs } ?? false
         let slowDns = median(resolution.compactMap { $0.resolved ? $0.durationMs : nil })
             .map { $0 >= Defaults.degradedDnsMedianMs } ?? false
-        let lossy = [reachability, reachabilityV6].filter { !$0.isEmpty }
+        // A family with no reply at all is blocked ICMP, not packet loss.
+        let lossy = [reachability, reachabilityV6].filter { $0.contains(where: \.reachable) }
             .map { Double($0.filter { !$0.reachable }.count) / Double($0.count) }
             .min().map { $0 > Defaults.degradedPingLoss } ?? false
         let hasV6 = ipStack == .dualStack || ipStack == .ipv6Only

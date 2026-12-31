@@ -5,7 +5,7 @@ import SystemConfiguration
 /// A tunnel-family interface name (VPN/PPP). Shared by VPN classification
 /// and split-DNS detection so both agree on what a VPN interface is.
 func isTunnelInterface(_ name: String) -> Bool {
-    name.hasPrefix("utun") || name.hasPrefix("ppp") || name.hasPrefix("tun")
+    ["utun", "ppp", "tun", "ipsec"].contains(where: name.hasPrefix)
 }
 
 extension Probe {
@@ -15,14 +15,20 @@ extension Probe {
         guard let store = SCStore.make("netcheck-vpn") else {
             return classifyTunnels(interfaces, primary: nil, routedSubnets: [])
         }
-        let primary = SCStore.dictionary(store, "State:/Network/Global/IPv4")
-            .flatMap { SCStore.string($0, "PrimaryInterface") }
+        let primary = primaryInterface(
+            ipv4: SCStore.dictionary(store, "State:/Network/Global/IPv4"),
+            ipv6: SCStore.dictionary(store, "State:/Network/Global/IPv6")
+        )
 
         let routedSubnets = interfaces
             .filter { $0.up && isTunnelInterface($0.name) && hasRoutableAddress($0) }
             .flatMap { routesForInterface(store, ifName: $0.name) }
 
         return classifyTunnels(interfaces, primary: primary, routedSubnets: routedSubnets)
+    }
+
+    static func primaryInterface(ipv4: [String: Any]?, ipv6: [String: Any]?) -> String? {
+        [ipv4, ipv6].compactMap { $0.flatMap { SCStore.string($0, "PrimaryInterface") } }.first
     }
 
     static func classifyTunnels(

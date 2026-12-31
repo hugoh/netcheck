@@ -129,7 +129,7 @@ extension ContentView {
                     List(resolvers.filter { !$0.nameservers.isEmpty }) { r in
                         HStack {
                             StatusIcon(ok: r.reachable)
-                            Text(r.domain ?? r.searchDomains.first ?? "*")
+                            Text(r.label)
                             Spacer()
                             Text(r.ifName ?? "any").foregroundStyle(.secondary)
                             Text(r.nameservers.joined(separator: ", ")).foregroundStyle(.secondary)
