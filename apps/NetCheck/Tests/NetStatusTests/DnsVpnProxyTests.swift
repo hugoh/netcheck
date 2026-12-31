@@ -6,11 +6,11 @@ private func iface(_ name: String, up: Bool, _ addresses: [String]) -> NetInterf
 }
 
 private func resolver(
-    domain: String? = nil, search: [String] = [], nameservers: [String],
+    domain: String? = nil, search: [String] = [], match: [String] = [], nameservers: [String],
     ifName: String?, scoped: Bool = true
 ) -> Resolver {
     Resolver(
-        domain: domain, searchDomains: search, nameservers: nameservers,
+        domain: domain, searchDomains: search, matchDomains: match, nameservers: nameservers,
         ifIndex: ifName.map { _ in 11 }, ifName: ifName, scoped: scoped, reachable: true
     )
 }
@@ -86,6 +86,29 @@ struct DnsHelperTests {
                 en0, resolver(domain: "corp", nameservers: ["10.10.10.10"], ifName: "ppp0"),
             ])
         )
+    }
+
+    @Test func vpnHandlingAllDnsIsNotSplitDns() {
+        let vpn = resolver(domain: "corp", nameservers: ["10.0.0.53"], ifName: "utun4")
+        let systemwide = resolver(nameservers: ["10.0.0.53"], ifName: nil, scoped: false)
+        #expect(!Probe.hasSplitDns([vpn, systemwide]))
+        #expect(Probe.vpnScopedDomains([vpn, systemwide]).isEmpty)
+        #expect(Probe.hasSplitDns([vpn, resolver(nameservers: ["9.9.9.9"], ifName: nil, scoped: false)]))
+    }
+
+    @Test func vpnScopedDomainsPrefersMatchDomains() {
+        let vpn = resolver(
+            domain: "ignored", match: ["corp.example.com", "", "lab.example.com"],
+            nameservers: ["10.0.0.53"], ifName: "utun4"
+        )
+        #expect(Probe.vpnScopedDomains([vpn]) == ["corp.example.com", "lab.example.com"])
+    }
+
+    @Test func buildResolverReadsMatchDomains() {
+        let built = Probe.buildResolver(
+            ["SupplementalMatchDomains": ["corp.example.com"]], ifName: "utun4", ifIndex: 9, scoped: true
+        )
+        #expect(built.matchDomains == ["corp.example.com"])
     }
 
     @Test func vpnScopedDomainsCollectsDomainThenSearchFallback() {

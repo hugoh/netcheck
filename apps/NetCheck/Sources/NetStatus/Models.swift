@@ -42,12 +42,19 @@ public struct VpnStatus: Codable, Sendable, Equatable {
 
 public struct Resolver: Codable, Identifiable, Sendable, Equatable {
     public var id: String {
-        (domain ?? searchDomains.first ?? "*") + (ifName ?? "") + (scoped ? "s" : "u")
+        label + (ifName ?? "") + (scoped ? "s" : "u")
             + nameservers.joined(separator: ",")
+    }
+
+    /// The domain this resolver serves, for display; `*` when it serves any.
+    public var label: String {
+        domain ?? matchDomains.first { !$0.isEmpty } ?? searchDomains.first ?? "*"
     }
 
     public let domain: String?
     public let searchDomains: [String]
+    /// The only domains macOS sends to this resolver, when a VPN sets them.
+    public let matchDomains: [String]
     public let nameservers: [String]
     public let ifIndex: UInt32?
     public let ifName: String?
@@ -55,11 +62,12 @@ public struct Resolver: Codable, Identifiable, Sendable, Equatable {
     public let reachable: Bool
 
     public init(
-        domain: String?, searchDomains: [String], nameservers: [String],
+        domain: String?, searchDomains: [String], matchDomains: [String], nameservers: [String],
         ifIndex: UInt32?, ifName: String?, scoped: Bool, reachable: Bool
     ) {
         self.domain = domain
         self.searchDomains = searchDomains
+        self.matchDomains = matchDomains
         self.nameservers = nameservers
         self.ifIndex = ifIndex
         self.ifName = ifName

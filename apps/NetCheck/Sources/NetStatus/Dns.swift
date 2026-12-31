@@ -46,6 +46,7 @@ public extension Probe {
         return Resolver(
             domain: SCStore.string(dnsDict, "DomainName"),
             searchDomains: SCStore.stringArray(dnsDict, "SearchDomains"),
+            matchDomains: SCStore.stringArray(dnsDict, "SupplementalMatchDomains"),
             nameservers: nameservers,
             ifIndex: ifIndex,
             ifName: ifName,
@@ -54,10 +55,18 @@ public extension Probe {
         )
     }
 
-    /// True when any scoped resolver is bound to a tunnel interface — i.e.
-    /// split-DNS via a VPN.
+    /// True when a VPN tunnel answers DNS for some domains but not for all.
     static func hasSplitDns(_ resolvers: [Resolver]) -> Bool {
-        resolvers.contains { $0.scoped && ($0.ifName.map(isTunnelInterface) ?? false) }
+        !splitDnsResolvers(resolvers).isEmpty
+    }
+
+    /// Tunnel-bound resolvers, except one that is also the systemwide
+    /// resolver: that VPN handles all DNS.
+    private static func splitDnsResolvers(_ resolvers: [Resolver]) -> [Resolver] {
+        let systemwide = resolvers.filter { !$0.scoped }.map(\.nameservers)
+        return resolvers.filter {
+            $0.scoped && ($0.ifName.map(isTunnelInterface) ?? false) && !systemwide.contains($0.nameservers)
+        }
     }
 
     /// Unique nameserver IPs across all resolvers, first-seen order.
@@ -71,18 +80,17 @@ public extension Probe {
         return ips
     }
 
-    /// Domains only resolvable through a VPN tunnel's own resolver — each
-    /// tunnel-bound scoped resolver's domain (or first search domain),
-    /// deduplicated, order preserved.
+    /// Domains only resolvable through a VPN tunnel's own resolver: its match
+    /// domains, or else its domain or first search domain. Deduplicated,
+    /// order preserved.
     static func vpnScopedDomains(_ resolvers: [Resolver]) -> [String] {
         var domains: [String] = []
-        for resolver in resolvers {
-            guard resolver.scoped,
-                  resolver.ifName.map(isTunnelInterface) ?? false,
-                  let domain = resolver.domain ?? resolver.searchDomains.first,
-                  !domains.contains(domain)
-            else { continue }
-            domains.append(domain)
+        for resolver in splitDnsResolvers(resolvers) {
+            let matching = resolver.matchDomains.filter { !$0.isEmpty }
+            let fallback = [resolver.domain ?? resolver.searchDomains.first].compactMap(\.self)
+            for domain in matching.isEmpty ? fallback : matching where !domains.contains(domain) {
+                domains.append(domain)
+            }
         }
         return domains
     }
