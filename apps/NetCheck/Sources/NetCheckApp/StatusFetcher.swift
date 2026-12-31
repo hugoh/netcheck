@@ -22,7 +22,7 @@ final class StatusFetcher: ObservableObject {
 
     /// Poll cadence: a longer wait while the connection looks healthy, a
     /// shorter one once it's degraded so recovery is noticed quickly.
-    private let healthyInterval: Duration = .seconds(60)
+    private let healthyInterval: Duration
     private let degradedInterval: Duration = .seconds(10)
     /// Every Nth poll tick runs a full check instead of confidence-only, to
     /// catch a descriptive-config change that produced no path event (a
@@ -32,12 +32,18 @@ final class StatusFetcher: ObservableObject {
     /// into one check.
     private let changeDebounce: Duration = .milliseconds(300)
 
+    private let collect: (CollectScope) -> AsyncStream<StatusField>
     private var generation = 0
     private var currentCheck: Task<Void, Never>?
     private var autoLoop: Task<Void, Never>?
     private var connectionDegraded = false
 
-    init() {
+    init(
+        collect: @escaping (CollectScope) -> AsyncStream<StatusField> = { NetStatus.collectStreaming(scope: $0) },
+        healthyInterval: Duration = .seconds(60)
+    ) {
+        self.collect = collect
+        self.healthyInterval = healthyInterval
         // The first check is a full one; the auto-loop's own probes don't
         // duplicate it.
         runCheck(scope: .full, manual: false)
@@ -83,6 +89,9 @@ final class StatusFetcher: ObservableObject {
         while !Task.isCancelled {
             try? await Task.sleep(for: connectionDegraded ? degradedInterval : healthyInterval)
             guard !Task.isCancelled else { return }
+            if isChecking {
+                continue
+            }
             tick += 1
             let scope: CollectScope = tick % Self.pollFullEvery == 0 ? .full : .confidence
             runCheck(scope: scope, manual: false)
@@ -102,8 +111,8 @@ final class StatusFetcher: ObservableObject {
             pendingRefreshGeneration = generation
         }
 
-        currentCheck = Task { [weak self] in
-            for await field in NetStatus.collectStreaming(scope: scope) {
+        currentCheck = Task { [weak self, collect] in
+            for await field in collect(scope) {
                 guard !Task.isCancelled else { return }
                 self?.apply(field, generation: generation, manual: manual)
             }
