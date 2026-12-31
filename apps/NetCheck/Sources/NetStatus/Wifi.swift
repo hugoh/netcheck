@@ -155,6 +155,8 @@ func formatPhyMode(_ phy: CWPHYMode) -> String {
     case .mode11n: "802.11n"
     case .mode11ac: "802.11ac"
     case .mode11ax: "802.11ax"
+    // `.mode11be` by value: the named case needs a newer macOS than we support.
+    case _ where phy.rawValue == 7: "802.11be"
     default: "unknown"
     }
 }
