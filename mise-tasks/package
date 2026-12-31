@@ -6,8 +6,19 @@ set -euo pipefail
 rm -rf dist
 mkdir -p dist
 
+VERSION_FILE="apps/NetCheck/Sources/netcheck/Version.swift"
+ORIGINAL_VERSION_FILE="$(mktemp)"
+cp "$VERSION_FILE" "$ORIGINAL_VERSION_FILE"
+trap 'cp "$ORIGINAL_VERSION_FILE" "$VERSION_FILE"; rm -f "$ORIGINAL_VERSION_FILE"' EXIT
+printf 'let netcheckVersion = "%s"\n' "$VERSION" >"$VERSION_FILE"
+
 mise run build:cli
 BIN="apps/NetCheck/.build/release/netcheck"
+BUILT_VERSION="$("$BIN" --version)"
+if [ "$BUILT_VERSION" != "$VERSION" ]; then
+	echo "netcheck --version says $BUILT_VERSION, expected $VERSION" >&2
+	exit 1
+fi
 strip "$BIN"
 codesign --force --options runtime --sign - "$BIN"
 tar -czf "dist/netcheck-${VERSION}-aarch64-apple-darwin.tar.gz" -C "$(dirname "$BIN")" netcheck

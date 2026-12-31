@@ -2,9 +2,6 @@ import ArgumentParser
 import Foundation
 import NetStatus
 
-/// Release tag when built by CI (`NETCHECK_VERSION`), `dev` otherwise.
-let netcheckVersion = ProcessInfo.processInfo.environment["NETCHECK_VERSION"] ?? "dev"
-
 @main
 struct NetCheck: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
