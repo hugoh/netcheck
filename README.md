@@ -101,7 +101,7 @@ netcheck proxy
 netcheck wifi
 netcheck path                # primary network path (NWPath)
 netcheck captive             # captive-portal status
-netcheck connection          # connectivity tier ("online" / "limited" / "offline")
+netcheck connection          # connectivity tier ("online" / "degraded" / "limited" / "offline")
 netcheck ping 1.1.1.1 8.8.8.8
 netcheck resolve google.com github.com
 netcheck connect amazon.com microsoft.com --port 443

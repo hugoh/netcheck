@@ -41,23 +41,25 @@ public enum NetStatus {
         )
     }
 
-    /// Connectivity-only fast path — the three signal categories without
-    /// the captive-portal cap.
+    /// Only what the connectivity tier needs, judged by the same rules as
+    /// the app. Takes up to 10s when the captive-portal check gets no answer.
     public static func connectivityOnly() async -> Connectivity {
         async let resolution = Probe.resolveAll(Defaults.resolutionTargets)
         async let reachability = Probe.pingAll(Defaults.pingTargets)
         async let reachabilityV6 = Probe.pingAll(Defaults.pingTargetsV6)
         async let domainReachability = Probe.connectAll(Defaults.resolutionTargets, port: 443)
+        async let captivePortal = Probe.checkCaptivePortal()
 
         let resolutionResults = await resolution
         let reachabilityResults = await reachability
         let reachabilityV6Results = await reachabilityV6
         let domainReachabilityResults = await domainReachability
+        let captivePortalResult = await captivePortal
 
         return NetworkStatus.connectivity(
             resolution: resolutionResults, reachability: reachabilityResults,
             reachabilityV6: reachabilityV6Results, domainReachability: domainReachabilityResults,
-            captivePortal: .unknown, ipStack: nil
+            captivePortal: captivePortalResult, ipStack: Probe.ipStack(Probe.listInterfaces())
         )
     }
 }
