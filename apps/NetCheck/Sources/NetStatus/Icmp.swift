@@ -48,9 +48,12 @@ extension Probe {
         )
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
 
+        let identifier = UInt16.random(in: 0 ... UInt16.max)
         let sequence = UInt16.random(in: 0 ... UInt16.max)
         let echoType: UInt8 = isV6 ? 128 : 8
-        let packet = icmpPacket(type: echoType, sequence: sequence, computeChecksum: !isV6)
+        let packet = icmpPacket(
+            type: echoType, identifier: identifier, sequence: sequence, computeChecksum: !isV6
+        )
 
         let start = Date()
         let sent = isV6
@@ -59,9 +62,9 @@ extension Probe {
         guard sent == packet.count else { return nil }
 
         let deadline = start.addingTimeInterval(pingTimeout)
-        guard awaitEchoReply(fd: fd, sequence: sequence, isV6: isV6, deadline: deadline) else {
-            return nil
-        }
+        guard awaitEchoReply(
+            fd: fd, identifier: identifier, sequence: sequence, isV6: isV6, deadline: deadline
+        ) else { return nil }
         return -start.timeIntervalSinceNow
     }
 
@@ -97,27 +100,37 @@ extension Probe {
         }
     }
 
-    private static func awaitEchoReply(fd: Int32, sequence: UInt16, isV6: Bool, deadline: Date) -> Bool {
-        let replyType: UInt8 = isV6 ? 129 : 0
+    private static func awaitEchoReply(
+        fd: Int32, identifier: UInt16, sequence: UInt16, isV6: Bool, deadline: Date
+    ) -> Bool {
         var buffer = [UInt8](repeating: 0, count: 1500)
         while Date() < deadline {
             let received = recv(fd, &buffer, buffer.count, 0)
             guard received > 0 else { return false }
             let icmp = icmpPayload(buffer, count: received, isV6: isV6)
-            // Dedicated socket, one outstanding request: an echo reply is
-            // ours. The kernel rewrites the identifier, and the sequence in
-            // the echoed payload is only a tie-breaker if it survived.
-            guard icmp.count >= 8, icmp[0] == replyType else { continue }
-            let echoedSequence = UInt16(icmp[6]) << 8 | UInt16(icmp[7])
-            if echoedSequence == sequence || echoedSequence == 0 {
+            if isEchoReply(icmp, identifier: identifier, sequence: sequence, isV6: isV6) {
                 return true
             }
         }
         return false
     }
 
-    private static func icmpPacket(type: UInt8, sequence: UInt16, computeChecksum: Bool) -> [UInt8] {
-        var packet: [UInt8] = [type, 0, 0, 0, 0, 0, UInt8(sequence >> 8), UInt8(sequence & 0xFF)]
+    /// macOS delivers every echo reply to every open ICMP socket, including
+    /// replies to other processes' pings, so both fields must match.
+    static func isEchoReply(_ icmp: [UInt8], identifier: UInt16, sequence: UInt16, isV6: Bool) -> Bool {
+        guard icmp.count >= 8, icmp[0] == (isV6 ? 129 : 0) else { return false }
+        return UInt16(icmp[4]) << 8 | UInt16(icmp[5]) == identifier
+            && UInt16(icmp[6]) << 8 | UInt16(icmp[7]) == sequence
+    }
+
+    private static func icmpPacket(
+        type: UInt8, identifier: UInt16, sequence: UInt16, computeChecksum: Bool
+    ) -> [UInt8] {
+        var packet: [UInt8] = [
+            type, 0, 0, 0,
+            UInt8(identifier >> 8), UInt8(identifier & 0xFF),
+            UInt8(sequence >> 8), UInt8(sequence & 0xFF),
+        ]
         packet.append(contentsOf: pingPayload)
         if computeChecksum {
             let sum = checksum(packet)

@@ -20,6 +20,20 @@ struct IcmpTests {
         #expect(!result.reachable)
         #expect(result.rttMs == nil)
     }
+
+    private static func reply(identifier: UInt16, sequence: UInt16) -> [UInt8] {
+        [0, 0, 0, 0, UInt8(identifier >> 8), UInt8(identifier & 0xFF), UInt8(sequence >> 8), UInt8(sequence & 0xFF)]
+    }
+
+    @Test func acceptsOnlyTheReplyToItsOwnRequest() {
+        #expect(Probe.isEchoReply(Self.reply(identifier: 7, sequence: 9), identifier: 7, sequence: 9, isV6: false))
+    }
+
+    @Test func ignoresRepliesToOtherProcessesPings() {
+        #expect(!Probe.isEchoReply(Self.reply(identifier: 1, sequence: 0), identifier: 7, sequence: 9, isV6: false))
+        #expect(!Probe.isEchoReply(Self.reply(identifier: 1, sequence: 9), identifier: 7, sequence: 9, isV6: false))
+        #expect(!Probe.isEchoReply(Self.reply(identifier: 7, sequence: 0), identifier: 7, sequence: 9, isV6: false))
+    }
 }
 
 @Suite(.live, .tags(.network), .timeLimit(.minutes(1)))
