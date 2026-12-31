@@ -10,7 +10,6 @@ final class StatusFetcher: ObservableObject {
     @Published var status = PartialNetworkStatus()
     @Published var lastUpdated: Date?
     @Published var autoRefreshEnabled = true
-    @Published var errorMessage: String?
     /// True for the duration of a manual (⌘R) refresh — visible proof the
     /// refresh actually ran.
     @Published var isRefreshing = false
@@ -125,7 +124,6 @@ final class StatusFetcher: ObservableObject {
     private func apply(_ field: StatusField, generation: Int, manual: Bool) {
         guard generation == self.generation else { return }
         status.merge(field, generation: generation)
-        errorMessage = nil
 
         if let confidence = status.confidence {
             connectionDegraded = confidence != .online

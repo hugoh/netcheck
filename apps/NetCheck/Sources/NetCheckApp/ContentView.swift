@@ -75,14 +75,6 @@ struct ContentView: View {
             Group {
                 if fetcher.status.hasAny {
                     tabbedContent(fetcher.status)
-                } else if let error = fetcher.errorMessage {
-                    VStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.orange)
-                        Text(error).multilineTextAlignment(.center).padding()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ProgressView("Collecting network status...")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

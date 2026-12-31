@@ -107,23 +107,8 @@ struct PartialNetworkStatus {
     }
 }
 
-/// Whether the machine has working internet — the app's presentation
-/// wrapper over `NetStatus.Connectivity`.
-enum ConnectionConfidence {
-    case online
-    case degraded
-    case limited
-    case offline
-
-    init(_ connectivity: Connectivity) {
-        switch connectivity {
-        case .online: self = .online
-        case .degraded: self = .degraded
-        case .limited: self = .limited
-        case .offline: self = .offline
-        }
-    }
-
+/// UI presentation for `NetStatus.Connectivity`.
+extension Connectivity {
     var label: String {
         switch self {
         case .online: "Online"
@@ -157,13 +142,13 @@ extension PartialNetworkStatus {
     /// reachability, and the captive-portal probe have all fully drained —
     /// a group still mid-stream would misreport, and a missing
     /// captive-portal reading would skip the cap.
-    var confidence: ConnectionConfidence? {
+    var confidence: Connectivity? {
         guard Self.confidenceGroups.isSubset(of: completedGroups), let captivePortal else {
             return nil
         }
-        return ConnectionConfidence(NetworkStatus.connectivity(
+        return NetworkStatus.connectivity(
             resolution: resolution, reachability: reachability, reachabilityV6: reachabilityV6,
             domainReachability: domainReachability, captivePortal: captivePortal, ipStack: ipStack
-        ))
+        )
     }
 }
