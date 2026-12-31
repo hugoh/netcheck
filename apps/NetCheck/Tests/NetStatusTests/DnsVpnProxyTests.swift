@@ -50,6 +50,13 @@ struct VpnClassificationTests {
         #expect(!status.splitTunnel)
     }
 
+    @Test func primaryInterfaceFallsBackToIpv6() {
+        let v4 = ["PrimaryInterface": "en0"], v6 = ["PrimaryInterface": "en5"]
+        #expect(Probe.primaryInterface(ipv4: v4, ipv6: v6) == "en0")
+        #expect(Probe.primaryInterface(ipv4: nil, ipv6: v6) == "en5")
+        #expect(Probe.primaryInterface(ipv4: nil, ipv6: nil) == nil)
+    }
+
     @Test func routedSubnetsClearedWhenNotConnected() {
         let status = Probe.classifyTunnels(
             [iface("en0", up: true, ["192.168.1.42/24"])], primary: "en0",
