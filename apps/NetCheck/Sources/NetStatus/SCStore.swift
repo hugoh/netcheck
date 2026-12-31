@@ -1,8 +1,7 @@
 import Foundation
 import SystemConfiguration
 
-/// Thin typed reads over the System Configuration dynamic store, replacing
-/// the old helper layer. Values bridge straight from Core
+/// Thin typed reads over the System Configuration dynamic store. Values bridge straight from Core
 /// Foundation: nested dictionaries arrive as `[String: Any]`, arrays as
 /// `[String]` / `[[String: Any]]`.
 enum SCStore {

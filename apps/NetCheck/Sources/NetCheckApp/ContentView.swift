@@ -164,8 +164,7 @@ struct ContentView: View {
         .font(.callout)
     }
 
-    /// Hidden buttons carrying keyboard shortcuts Cmd+1-4, echoing
-    /// netcheck-tui/-gui's number-key tab switching.
+    /// Hidden buttons carrying keyboard shortcuts Cmd+1-4.
     private var tabKeyShortcuts: some View {
         ForEach(Tab.allCases, id: \.self) { tab in
             Button("") { activeTab = tab }
