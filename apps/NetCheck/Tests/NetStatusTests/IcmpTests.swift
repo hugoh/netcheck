@@ -26,6 +26,8 @@ struct IcmpTests {
         #expect(Probe.numericAddress("2606:4700:4700::1111") != nil)
         #expect(Probe.numericAddress("fe80::1%lo0") != nil)
         #expect(Probe.numericAddress("example.com") == nil)
+        #expect(Probe.isIpAddress("1.1.1.1"))
+        #expect(!Probe.isIpAddress("localhost"))
     }
 
     private static func reply(identifier: UInt16, sequence: UInt16) -> [UInt8] {

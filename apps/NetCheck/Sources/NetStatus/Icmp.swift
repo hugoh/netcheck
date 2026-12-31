@@ -59,6 +59,10 @@ extension Probe {
         return -start.timeIntervalSinceNow
     }
 
+    public static func isIpAddress(_ text: String) -> Bool {
+        numericAddress(text) != nil
+    }
+
     /// Parses an IP address, including a scoped one such as `fe80::1%en0`.
     /// Never does a DNS lookup.
     static func numericAddress(_ text: String) -> sockaddr_storage? {

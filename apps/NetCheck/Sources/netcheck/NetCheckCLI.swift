@@ -91,9 +91,15 @@ struct Connection: AsyncParsableCommand {
 }
 
 struct Ping: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Ping one or more hosts")
+    static let configuration = CommandConfiguration(abstract: "Ping one or more IP addresses")
     @Argument(help: "IP addresses to ping (defaults to well-known public DNS IPs)")
     var targets: [String] = Defaults.pingTargets
+
+    func validate() throws {
+        if let name = targets.first(where: { !Probe.isIpAddress($0) }) {
+            throw ValidationError("'\(name)' is not an IP address. Use `netcheck resolve` to look up a name.")
+        }
+    }
 
     func run() async throws {
         await printJSON(withOrderedResults(targets) { await Probe.ping($0) })
