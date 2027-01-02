@@ -42,12 +42,12 @@ jobs:
               - '**'
               - '!hk.pkl'
               - '!.config/mise/conf.d/lint.toml'
-              - '!.{gitleaks,rumdl,ryl,typos}.toml'
+              - '!.{rumdl,ryl,typos}.toml'
               - '!biome.json'
               - '!.renovaterc.json'
               - '!.github/workflows/semantic-pr.yml'
 
-  # Fast, cheap lint sweep on Linux: rumdl/gitleaks/actionlint/typos/
+  # Fast, cheap lint sweep on Linux: rumdl/betterleaks/arbitre/typos/
   # shellcheck/etc. Language-agnostic — no toolchain install.
   hk:
     runs-on: ubuntu-latest
@@ -62,10 +62,10 @@ jobs:
       # a synthetic merge commit, and with a shallow/grafted fetch its true
       # parent count isn't visible to libgit2, so cog can't recognize it as
       # a merge commit and cog.toml's ignore_merge_commits doesn't apply.
-      - uses: hugoh/gh-workflows/setup@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
+      - uses: hugoh/gh-workflows/setup@604384c62d85740168d7f96628d99eb33357367f # v1.58.3
         with:
           fetch-depth: "0"
-      - uses: hugoh/gh-workflows/hk-check@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
+      - uses: hugoh/gh-workflows/hk-check@604384c62d85740168d7f96628d99eb33357367f # v1.58.3
 
   # SwiftLint + build (warnings-as-errors) + test + periphery, on macOS —
   # netcheck's whole reason to exist is macOS-specific behavior
@@ -81,7 +81,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: hugoh/gh-workflows/setup@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
+      - uses: hugoh/gh-workflows/setup@604384c62d85740168d7f96628d99eb33357367f # v1.58.3
       - name: Cache Swift build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -115,7 +115,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: hugoh/gh-workflows/setup@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
+      - uses: hugoh/gh-workflows/setup@604384c62d85740168d7f96628d99eb33357367f # v1.58.3
       - name: Cache Swift build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -135,7 +135,7 @@ jobs:
           retention-days: 14
 
   site:
-    uses: hugoh/gh-workflows/.github/workflows/pages-build.yml@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
+    uses: hugoh/gh-workflows/.github/workflows/pages-build.yml@604384c62d85740168d7f96628d99eb33357367f # v1.58.3
     permissions:
       contents: read
 
@@ -155,7 +155,7 @@ jobs:
   release:
     needs: ci-gate
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    uses: hugoh/gh-workflows/.github/workflows/release.yml@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
+    uses: hugoh/gh-workflows/.github/workflows/release.yml@604384c62d85740168d7f96628d99eb33357367f # v1.58.3
     permissions:
       contents: write
       id-token: write
@@ -174,7 +174,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: hugoh/gh-workflows/setup@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
+      - uses: hugoh/gh-workflows/setup@604384c62d85740168d7f96628d99eb33357367f # v1.58.3
       - name: Update Homebrew tap
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -190,7 +190,7 @@ jobs:
   pages:
     needs: ci-gate
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: hugoh/gh-workflows/.github/workflows/pages-deploy.yml@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
+    uses: hugoh/gh-workflows/.github/workflows/pages-deploy.yml@604384c62d85740168d7f96628d99eb33357367f # v1.58.3
     permissions:
       pages: write
       id-token: write
